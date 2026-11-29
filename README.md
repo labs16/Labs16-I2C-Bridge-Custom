@@ -1,7 +1,7 @@
 # Labs16 I2C Bridge
 One small Arduino sketch that turns a $5–$13 microcontroller board into a USB to I2C bridge for [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&utm_campaign=custom-dec&utm_content=readme). The same code runs on the Seeed XIAO RP2040, XIAO RP2350, XIAO ESP32-S3, Adafruit QT Py RP2040 and QT Py ESP32-S3. Plug in the board, connect from the browser as a **Custom** dongle, and control any I2C chip with register-level GUI controls. 5 boards, 1 base, 1 browser.
 
-![BOARDS](img/TODO-five-boards.jpg)
+![BOARDS](img/five-boards.svg)
 
 ## 📁 Repository Structure
 
@@ -111,26 +111,26 @@ NOTE: The built-in (factory) formats such as **One Byte** send a different layou
 
 **One Byte** (used by most 8-bit registers)
 
-| # | Direction | Field type | Value | Notes |
-|---|---|---|---|---|
-| Send 1 | xmit | Constant | `0x01` | mode: normal, 1 byte |
-| Send 2 | xmit | Constant | `0x77` | write |
-| Send 3 | xmit | Func | `dev-id` (size 1) | 7-bit address, **not** `i2c-wr` |
-| Send 4 | xmit | Addr | — | register |
-| Send 5 | xmit | Data | size 1 | value to write |
-| Send 6 | recv | Constant | `0x00` | error byte |
-| Fetch 1 | xmit | Constant | `0x01` | mode: normal, 1 byte |
-| Fetch 2 | xmit | Constant | `0x72` | read |
-| Fetch 3 | xmit | Func | `dev-id` (size 1) | 7-bit address, **not** `i2c-rd` |
-| Fetch 4 | xmit | Addr | — | register |
-| Fetch 5 | recv | Data | size 1 | value read |
-| Fetch 6 | recv | Constant | `0x00` | error byte |
+![One Byte format in Pkt Builder](img/pkt-builder-one-byte.png)
 
-**Two, Three and Four Byte:** same fields, with the first constant `0x02`, `0x03` or `0x04` and Data size 2, 3 or 4.
+| # | Dir | Type | Size | Data | Notes |
+|---|---|---|---|---|---|
+| Send 1 | xmit | constant | 2 | `01 77` | mode (normal, 1 byte) + write |
+| Send 2 | xmit | func | 1 | `dev-id` | 7-bit address, **not** `i2c-wr` |
+| Send 3 | xmit | addr | 1 | | register |
+| Send 4 | xmit | data | 1 | | value to write |
+| Send 5 | recv | constant | 1 | `00` | error byte |
+| Fetch 1 | xmit | constant | 2 | `01 72` | mode (normal, 1 byte) + read |
+| Fetch 2 | xmit | func | 1 | `dev-id` | 7-bit address, **not** `i2c-rd` |
+| Fetch 3 | xmit | addr | 1 | | register |
+| Fetch 4 | recv | data | 1 | | value read |
+| Fetch 5 | recv | constant | 1 | `00` | error byte |
 
-**Command:** Send only: Constant `0x00`, Constant `0x77`, Func `dev-id`, Addr, then recv Constant `0x00`.
+**Two, Three and Four Byte:** same fields, with the first constant `02 77` / `02 72`, `03 …` or `04 …` and data size 2, 3 or 4.
 
-**Four Byte Block:** Constant `0xB4`, then as Four Byte, with one extra byte (the count) before the data in both directions: xmit Data size 1 before the data on Send, recv Reserved size 1 before the data on Fetch.
+**Command:** Send only: constant `00 77`, func `dev-id`, addr, then recv constant `00`.
+
+**Four Byte Block:** constant `B4 77` / `B4 72`, then as Four Byte, with one extra byte (the count) before the data in both directions: xmit Data size 1 before the data on Send, recv Reserved size 1 before the data on Fetch.
 
 NOTE: Direct One / Two Byte (no register address) aren't supported by this bridge yet.
 
@@ -148,7 +148,7 @@ The [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&ut
 
 [Example with LPS22HB](TODO-published-link)
 
-![UXBIMAGE](img/TODO-uxb300-bme280-live.png)
+![UXBIMAGE](img/uxb300-live.png)
 
 ## 📜 License
 This project is open source. Feel free to use and modify it!
