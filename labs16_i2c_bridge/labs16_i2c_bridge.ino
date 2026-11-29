@@ -6,15 +6,23 @@
 //           and the STEMMA QT connector (Wire1: RP2040 GPIO22/23, ESP32-S3 GPIO41/40). Each device
 //           address uses whichever bus ACKs it (probed on first use and after a failed transfer).
 //
-// Packet (bytes):  mode  op  dev  reg  data...      reply: data... err
-//   mode: high nibble 0x0 = normal, 0xB = block; low nibble = data size (0..4)
+// Labs16 Bridge protocol v1 (frozen). Packet: mode op dev [reg] data...   reply: data... err
+//   mode: high nibble 0x0 = normal, 0xB = block, 0xD = direct (no reg byte);
+//         low nibble = data size n, 1..15 (0 only for Command and the 00 specials below)
 //   op:   'r' (0x72) read, 'w' (0x77) write
 //   dev:  7-bit I2C address, reg: register address
-//   err:  0x00 = OK, 0xFF = error (NAK, short read, bad packet)
-//   Command (no data):   00 77 dev reg            -> err
-//   Block write:         Bn 77 dev reg cnt d0..dn -> err   (cnt byte sent before data)
-//   Block read:          Bn 72 dev reg            -> cnt d0..dn err
-//   I2C speed:           73 sel  (sel 00 = 100 kHz, 01 = 400 kHz, 02 = 1 MHz) -> err
+//   err:  0x00 = OK, 0xFF = error (NAK, short read, bad or unknown packet)
+//   Normal write:   0n 77 dev reg d0..          -> err
+//   Normal read:    0n 72 dev reg               -> d0.. err
+//   Command:        00 77 dev reg               -> err
+//   Block write:    Bn 77 dev reg cnt d0..      -> err   (cnt byte sent before the n data bytes)
+//   Block read:     Bn 72 dev reg               -> cnt d0.. err
+//   Direct write:   Dn 77 dev d0..              -> err   (no register byte)
+//   Direct read:    Dn 72 dev                   -> d0.. err
+//   I2C speed:      73 sel                      -> err   (sel 00 = 100 kHz, 01 = 400 kHz, 02 = 1 MHz)
+//   Bus scan:       00 63                       -> n a1..an 00   (addresses 0x08-0x77 that ACK)
+//   Identify:       00 69                       -> 'L' '1' '6' 'B' proto major minor board 00
+//   GPIO (0x67):    reserved for a later protocol version; replies FF
 //
 // Status LED: green = last transfer OK, red = error, blue = waiting after power-up.
 // ESP32-S3 boards: build with "USB CDC On Boot" enabled, or Serial is not on USB.
@@ -22,7 +30,26 @@
 #include <Arduino.h>
 #include <Wire.h>
 
-#define BRIDGE_VERSION "1.0"
+#define BRIDGE_VERSION "1.1"
+#define PROTOCOL_VERSION 1
+#define FW_MAJOR 1
+#define FW_MINOR 1
+#define MAX_DATA 15
+
+// Board id reported by Identify.
+#if defined(ARDUINO_SEEED_XIAO_RP2040)
+  #define BOARD_ID 1
+#elif defined(ARDUINO_SEEED_XIAO_RP2350)
+  #define BOARD_ID 2
+#elif defined(ARDUINO_XIAO_ESP32S3)
+  #define BOARD_ID 3
+#elif defined(ARDUINO_ADAFRUIT_QTPY_RP2040)
+  #define BOARD_ID 4
+#elif defined(ARDUINO_ADAFRUIT_QTPY_ESP32S3_NOPSRAM) || defined(ARDUINO_ADAFRUIT_QTPY_ESP32S3_N4R2)
+  #define BOARD_ID 5
+#else
+  #define BOARD_ID 0
+#endif
 
 enum Status { ST_WAITING, ST_OK, ST_ERR };
 
@@ -69,6 +96,14 @@ enum Status { ST_WAITING, ST_OK, ST_ERR };
   #endif
   }
   void busSetClock(uint32_t hz) { Wire.setClock(hz); Wire1.setClock(hz); }
+
+  // Bus scan: both buses, deduped; remembers which bus each address is on.
+  bool scanAck(uint8_t a) {
+    if (acks(Wire1, a)) { busFor[a] = 1; return true; }
+    if (acks(Wire, a))  { busFor[a] = 2; return true; }
+    busFor[a] = 0;
+    return false;
+  }
 #else
   #if defined(ARDUINO_SEEED_XIAO_RP2350)
     TwoWire *bus = &Wire1;
@@ -79,6 +114,10 @@ enum Status { ST_WAITING, ST_OK, ST_ERR };
   void forgetBus(int) {}
   void busBegin() { bus->begin(); }  // variant's pins for that bus
   void busSetClock(uint32_t hz) { bus->setClock(hz); }
+  bool scanAck(uint8_t a) {
+    bus->beginTransmission(a);
+    return bus->endTransmission() == 0;
+  }
 #endif
 
 #if defined(PIN_NEOPIXEL)
@@ -164,23 +203,50 @@ void loop() {
     return;
   }
 
-  bool block = (hdr & 0xF0) == 0xB0;
+  uint8_t kind = hdr & 0xF0;
+  bool block = kind == 0xB0;
+  bool direct = kind == 0xD0;
   uint8_t len = hdr & 0x0F;
-  if (((hdr & 0xF0) != 0x00 && !block) || len > 4 || (block && len == 0)) {
+  if ((kind != 0x00 && !block && !direct) || ((block || direct) && len == 0)) {
     reply(false);
     return;
   }
 
   int op = readByte();
+  if (op < 0) { reply(false); return; }
+
+  // 00 specials: bus scan, identify (no further bytes)
+  if (hdr == 0x00 && op == 'c') {
+    uint8_t found[0x78 - 0x08];
+    uint8_t cnt = 0;
+    for (uint8_t a = 0x08; a <= 0x77; a++) if (scanAck(a)) found[cnt++] = a;
+    Serial.write(cnt);
+    Serial.write(found, cnt);
+    reply(true);
+    return;
+  }
+  if (hdr == 0x00 && op == 'i') {
+    const uint8_t id[] = {'L', '1', '6', 'B', PROTOCOL_VERSION, FW_MAJOR, FW_MINOR, BOARD_ID};
+    Serial.write(id, sizeof(id));
+    reply(true);
+    return;
+  }
+  // GPIO (0x67) reserved: drain the rest of the packet, then FF
+  if (op == 'g') {
+    while (readByte() >= 0) {}
+    reply(false);
+    return;
+  }
+
   int dev = readByte();
-  int reg = readByte();
-  if (op < 0 || dev < 0 || reg < 0 || (op != 'r' && op != 'w')) {
+  int reg = direct ? 0 : readByte();
+  if (dev < 0 || reg < 0 || (op != 'r' && op != 'w')) {
     reply(false);
     return;
   }
 
   if (op == 'w') {
-    uint8_t buf[5];
+    uint8_t buf[MAX_DATA + 1];
     uint8_t n = block ? len + 1 : len;  // block write sends a count byte first
     for (uint8_t i = 0; i < n; i++) {
       int b = readByte();
@@ -189,7 +255,7 @@ void loop() {
     }
     if (!pickBus(dev)) { reply(false); return; }
     bus->beginTransmission((uint8_t)dev);
-    bus->write((uint8_t)reg);
+    if (!direct) bus->write((uint8_t)reg);
     bus->write(buf, n);
     bool ok = bus->endTransmission() == 0;
     if (!ok) forgetBus(dev);
@@ -200,9 +266,11 @@ void loop() {
   // Read
   if (len == 0) { reply(false); return; }
   if (!pickBus(dev)) { reply(false); return; }
-  bus->beginTransmission((uint8_t)dev);
-  bus->write((uint8_t)reg);
-  if (bus->endTransmission(false) != 0) { forgetBus(dev); reply(false); return; }
+  if (!direct) {
+    bus->beginTransmission((uint8_t)dev);
+    bus->write((uint8_t)reg);
+    if (bus->endTransmission(false) != 0) { forgetBus(dev); reply(false); return; }
+  }
   uint8_t n = block ? len + 1 : len;  // block read returns a count byte first
   if (bus->requestFrom((uint8_t)dev, n) != n) {
     while (bus->available()) bus->read();

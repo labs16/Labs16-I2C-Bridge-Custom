@@ -71,19 +71,19 @@ NOTE: The QT Py boards listen on both the STEMMA QT port and the edge pins, and 
 NOTE: To seat a QT Py on the XIAO expansion board, solder long header pins so it sits higher, and put Kapton tape on the bottom of the QT Py. Otherwise the expansion board's pogo pins can touch pads on the bottom of the QT Py. Or skip the headers and use the STEMMA QT cable.
 
 ## 🧱 Packet Payload Definition
-Packet Payload Definition: (byte count varies with data length)
+Labs16 Bridge protocol v1 (frozen: later firmware only adds, never changes these bytes). Byte count varies with data length.
 
              < Byte0 > < Byte1 > < Byte2 > < Byte3 > < Byte4 > ..... < ByteN > → reply < Data > ... < Err >
 
-< Byte0 > = Mode/Size Byte. The High Nibble is 0x0 for a normal transfer or 0xB for a Block transfer. The Low Nibble is the Size (Bytes) of the Data, 1 to 4 (0 = Command, write only).
+< Byte0 > = Mode/Size Byte. The High Nibble is 0x0 for a normal transfer, 0xB for a Block transfer or 0xD for a Direct transfer (no register byte). The Low Nibble is the Size (Bytes) of the Data, 1 to 15 (0 = Command, write only, and the `00` specials below).
 
-Example: 0xB2 means Block of length two bytes, 0x04 means non-block of length four bytes.
+Example: 0xB2 means Block of length two bytes, 0x04 means non-block of length four bytes, 0xD1 means Direct of length one byte.
 
 < Byte1 > = R/W Byte: Read = 0x72 ('r') and Write = 0x77 ('w')
 
 < Byte2 > = dev-id = 7-bit Device Address for the peripheral (for example 0x5C, not the 8-bit 0xB8/0xB9 form)
 
-< Byte3 > = ADDR = register address in Hex
+< Byte3 > = ADDR = register address in Hex (left out for Direct transfers)
 
 < Byte4:N Bytes > = DATA sent (write) / received (read)
 
@@ -97,7 +97,17 @@ Example: 0xB2 means Block of length two bytes, 0x04 means non-block of length fo
 | Three Byte | `03 77 dev reg d0–d2` → `err` | `03 72 dev reg` → `d0–d2 err` |
 | Four Byte | `04 77 dev reg d0–d3` → `err` | `04 72 dev reg` → `d0–d3 err` |
 | Four Byte Block | `B4 77 dev reg cnt d0–d3` → `err` | `B4 72 dev reg` → `cnt d0–d3 err` |
+| Direct One Byte | `D1 77 dev d0` → `err` | `D1 72 dev` → `d0 err` |
+| Direct Two Byte | `D2 77 dev d0 d1` → `err` | `D2 72 dev` → `d0 d1 err` |
 | I2C Speed | `73 sel` → `err` (sel `00` = 100 kHz, `01` = 400 kHz, `02` = 1 MHz) | — |
+| Bus scan | — | `00 63` → `n a1…an 00` (addresses 0x08–0x77 that answer) |
+| Identify | — | `00 69` → `"L16B" 01 01 01 board 00` |
+
+Data sizes 5 to 15 work the same way (`05`…`0F`, `B5`…`BF`, `D3`…`DF`).
+
+Identify reply: `4C 31 36 42` ("L16B"), protocol version `01`, firmware `01 01` (1.1), board id (`01` XIAO RP2040, `02` XIAO RP2350, `03` XIAO ESP32-S3, `04` QT Py RP2040, `05` QT Py ESP32-S3, `00` unknown), then `00`.
+
+NOTE: Byte1 = `67` ('g', GPIO) is reserved for a later version; this firmware answers `FF`.
 
 Example: reading the LPS22 WHO_AM_I register (0x0F) at address 0x5C sends `01 72 5C 0F` and returns `B1 00`.
 
@@ -130,7 +140,7 @@ NOTE: The built-in (factory) formats such as **One Byte** send a different layou
 
 **Four Byte Block:** constant `B4 77` / `B4 72`, then as Four Byte, with one extra byte (the count) before the data in both directions: xmit Data size 1 before the data on Send, recv Reserved size 1 before the data on Fetch.
 
-NOTE: Direct One / Two Byte (no register address) aren't supported by this bridge yet.
+**Direct One Byte** (no register address): Send: constant `D1 77`, func `dev-id`, data size 1, recv constant `00`. Fetch: constant `D1 72`, func `dev-id`, recv data size 1, recv constant `00`. **Direct Two Byte:** the same with `D2` and data size 2.
 
 NOTE: After connecting, click **Read All** once. Temperature and pressure are calculated from the chip's calibration registers, and Polling only refreshes the data registers.
 
