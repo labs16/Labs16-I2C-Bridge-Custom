@@ -159,4 +159,4 @@ The [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&ut
 ![UXBIMAGE](img/uxb300-live.png)
 
 ## 📜 License
-This project is open source. Feel free to use and modify it!
+MIT License, © 2026 Labs16. See [LICENSE](LICENSE). Feel free to use, modify and share it.
