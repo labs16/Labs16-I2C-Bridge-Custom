@@ -1,8 +1,6 @@
 # Labs16 I2C Bridge
 One small Arduino sketch that turns a $5–$13 microcontroller board into a USB to I2C bridge for [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&utm_campaign=custom-dec&utm_content=readme). The same code runs on the Seeed XIAO RP2040, XIAO RP2350, XIAO ESP32-S3, Adafruit QT Py RP2040 and QT Py ESP32-S3. Plug in the board, connect from the browser as a **Custom** dongle, and control any I2C chip with register-level GUI controls. 5 boards, 1 base, 1 browser.
 
-![BOARDS](img/five-boards.svg)
-
 ## 📁 Repository Structure
 
 *   **`/labs16_i2c_bridge/`**: The Arduino sketch.
