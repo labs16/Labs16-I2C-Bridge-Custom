@@ -142,19 +142,19 @@ NOTE: The built-in (factory) formats such as **One Byte** send a different layou
 
 **Direct One Byte** (no register address): Send: constant `D1 77`, func `dev-id`, data size 1, recv constant `00`. Fetch: constant `D1 72`, func `dev-id`, recv data size 1, recv constant `00`. **Direct Two Byte:** the same with `D2` and data size 2.
 
-NOTE: After connecting, click **Read All** once. Temperature and pressure are calculated from the chip's calibration registers, and Polling only refreshes the data registers.
-
 NOTE: UXB-300 doesn't check the error byte yet. If a read fails, the bridge sends only 0xFF and UXB-300 waits about 1 second before giving up. The status LED shows the error right away.
 
 ## 🎚️ GUI Control
 
-The [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&utm_campaign=custom-dec&utm_content=readme) is a browser based GUI builder that lets you wire up register-level controls with any target IC. These ready-made projects already have the bridge formats set up:
+The [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&utm_campaign=custom-dec&utm_content=readme) is a browser based GUI builder that lets you wire up register-level controls with any target IC.
 
-[Example with BMP280 (temperature, pressure)](TODO-published-link)
+## 🧪 Try it with a BMP280
 
-[Example with BME280 (temperature, pressure, humidity)](TODO-published-link)
-
-[Example with LPS22HB](TODO-published-link)
+1. Open the [BMP280 example project](https://apps.labs16.com/lightwoheat/Custom_I2C_BMP280) in Chrome or Edge.
+2. Plug in your board, click **Connect**, and select your board from the list.
+3. Click **Read All** once. This loads the calibration values.
+4. Write **0x27** to **CTRL_MEAS (0xF4)** to switch the BMP280 to Normal mode.
+5. Turn **Polling** on. Temperature and pressure update about every 500 ms.
 
 ![UXBIMAGE](img/uxb300-live.png)
 
