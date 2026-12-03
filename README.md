@@ -150,7 +150,7 @@ The [UXB-300](https://uxb-300.labs16.com/?utm_source=github&utm_medium=social&ut
 
 ## 🧪 Try it with a BMP280
 
-1. Open the [BMP280 example project](https://apps.labs16.com/lightwoheat/Custom_I2C_BMP280) in Chrome or Edge.
+1. Open the [BMP280 example project](https://apps.labs16.com/lightwoheat/Custom_I2C_BMP280?utm_source=github&utm_medium=social&utm_campaign=custom-dec&utm_content=readme-bmp280) in Chrome or Edge.
 2. Plug in your board, click **Connect**, and select your board from the list.
 3. Click **Read All** once. This loads the calibration values.
 4. Write **0x27** to **CTRL_MEAS (0xF4)** to switch the BMP280 to Normal mode.
